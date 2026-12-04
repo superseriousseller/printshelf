@@ -182,6 +182,13 @@ def apply_affiliate(url: str) -> str:
             return _shopify_collabs_url(url, base, code)
         return url
 
+    # Bambu Lab's Awin programme (46345) is PENDING as of 2026-12-03. The day it
+    # approves, setting BAMBU_AWIN_MERCHANT_ID=46345 switches Bambu links to it.
+    if store == "bambu":
+        bambu_awin = (os.environ.get("BAMBU_AWIN_MERCHANT_ID") or "").strip()
+        if bambu_awin:
+            return _awin_url(url, bambu_awin)
+
     # Awin network: wrap the URL in an Awin redirect.
     merchant_env = _AWIN_MERCHANT.get(store)
     if merchant_env:
@@ -250,7 +257,9 @@ def _bambu_to_amazon(brand: str) -> bool:
     Auto-reverts to bambulab.com the moment BAMBU_AFFILIATE_REF is configured.
     """
     key = (brand or "").lower().replace(" ", "")
-    return "bambu" in key and not (os.environ.get("BAMBU_AFFILIATE_REF") or "").strip()
+    has_bambu_program = bool((os.environ.get("BAMBU_AFFILIATE_REF") or "").strip()
+                             or (os.environ.get("BAMBU_AWIN_MERCHANT_ID") or "").strip())
+    return "bambu" in key and not has_bambu_program
 
 
 def store_search_url(brand: str, material: str = "", color: str = "", finish: str = "") -> str | None:
