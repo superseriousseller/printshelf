@@ -6,7 +6,8 @@ poll every app the same way. No PII — counts and dates only.
 """
 import hmac
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
+from urllib.parse import urlparse
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -14,7 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import rate_limiter
-from models import AffiliateClick, Print, User, get_db
+from models import AffiliateClick, Filament, Print, User, UserEvent, get_db
 
 router = APIRouter(tags=["stats"])
 
@@ -119,6 +120,85 @@ def _compute_stats(db: Session, now: datetime) -> dict:
     }
 
 
+
+# Owner/test accounts excluded from the "real user" metrics below. Default = the
+# @PluggedIn3d owner account (id 1). Override with INTERNAL_USER_IDS="1,26,29".
+def _internal_ids() -> set:
+    raw = os.environ.get("INTERNAL_USER_IDS", "1")
+    return {int(x) for x in raw.replace(" ", "").split(",") if x.isdigit()}
+
+
+def _decision_metrics(db: Session, now: datetime) -> dict:
+    """Batch-2 measurement (2026-12-03 audit): numbers that answer real
+    questions — who is actually active, where signups come from, how far they
+    get, what they hit, and how many Buy clicks are from people (not bots)."""
+    internal = _internal_ids()
+    d7, d30, d90 = now - timedelta(days=7), now - timedelta(days=30), now - timedelta(days=90)
+
+    users = [u for u in db.query(User.id, User.created_at, User.last_seen_at, User.tier,
+                                 User.stripe_subscription_id, User.utm_source, User.signup_referrer).all()
+             if u.id not in internal]
+    seen = [u.last_seen_at for u in users if u.last_seen_at]
+
+    prints_by_user = Counter(uid for (uid,) in db.query(Print.user_id).all())
+    fil_users = {uid for (uid,) in db.query(Filament.user_id).distinct().all()}
+
+    def funnel(since):
+        cohort = [u for u in users if u.created_at and u.created_at >= since]
+        return {
+            "signedUp": len(cohort),
+            "loggedPrint": sum(1 for u in cohort if prints_by_user.get(u.id, 0) >= 1),
+            "logged2Prints": sum(1 for u in cohort if prints_by_user.get(u.id, 0) >= 2),
+            "addedFilament": sum(1 for u in cohort if u.id in fil_users),
+            "cameBackAfterDay1": sum(1 for u in cohort if u.last_seen_at and u.created_at
+                                     and u.last_seen_at - u.created_at > timedelta(days=1)),
+        }
+
+    def source(u):
+        if u.utm_source:
+            return u.utm_source
+        host = (urlparse(u.signup_referrer or "").hostname or "").replace("www.", "")
+        return host or "direct/unknown"
+
+    events30 = db.query(UserEvent.event, UserEvent.props).filter(UserEvent.created_at >= d30).all()
+    ev_counts = Counter(e for e, _ in events30)
+    import_fail = Counter(((p or {}).get("host") or "?") for e, p in events30 if e == "import_failed")
+
+    # Human Buy clicks only: rows written by click_log (they carry a user agent;
+    # pre-2026-12-03 rows don't and were mostly crawlers).
+    human = db.query(AffiliateClick.store, AffiliateClick.print_id, AffiliateClick.clicked_at).filter(
+        AffiliateClick.user_agent.isnot(None), AffiliateClick.clicked_at >= d30).all()
+    human7 = [h for h in human if h.clicked_at >= d7]
+    top_prints = Counter(h.print_id for h in human if h.print_id).most_common(10)
+
+    return {
+        "internalUserIdsExcluded": sorted(internal),
+        "realUsers": len(users),
+        "payingUsers": sum(1 for u in users if u.tier == "pro" and u.stripe_subscription_id),
+        "activeLastSeen": {
+            "d7": sum(1 for t in seen if t >= d7),
+            "d30": sum(1 for t in seen if t >= d30),
+            "d90": sum(1 for t in seen if t >= d90),
+            "note": "last_seen_at tracked from 2026-12-03; earlier activity isn't counted",
+        },
+        "funnel30d": funnel(d30),
+        "funnel90d": funnel(d90),
+        "signupSources30d": dict(Counter(source(u) for u in users if u.created_at and u.created_at >= d30).most_common()),
+        "events30d": dict(ev_counts),
+        "importFailures30d": dict(import_fail.most_common()),
+        "humanClicks": {
+            "last7": len(human7),
+            "last30": len(human),
+            "byStore30d": dict(Counter((h.store or "other") for h in human).most_common()),
+            "topPrints30d": [{"printId": pid, "clicks": n} for pid, n in top_prints],
+            "note": "bot-filtered; tracked from 2026-12-03",
+        },
+    }
+
+
 @router.get("/api/metrics")
 def get_metrics(db: Session = Depends(get_db), _=Depends(_check_stats_key)):
-    return _compute_stats(db, datetime.utcnow())
+    now = datetime.utcnow()
+    out = _compute_stats(db, now)
+    out["decision"] = _decision_metrics(db, now)
+    return out

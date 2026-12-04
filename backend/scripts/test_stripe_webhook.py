@@ -37,6 +37,8 @@ import billing  # noqa: E402
 # Stripe subscription lookups are faked: sub id -> subscription dict.
 FAKE_SUBS = {}
 billing._fetch_subscription = lambda sid: FAKE_SUBS.get(sid)
+TRACKED = []
+billing.track = lambda uid, ev, **k: TRACKED.append((uid, ev))
 
 
 def sub(sid, price, status="active", user_id=None, customer="cus_x"):
@@ -163,6 +165,7 @@ pl = event_bytes("customer.subscription.deleted", sub("sub_9", OURS, "canceled",
 r = post(c, pl, sign(pl))
 check("subscription.deleted -> 200", r.status_code, 200)
 check("subscription.deleted downgraded tier=free", user.tier, "free")
+check("subscription.deleted logged subscription_ended", (9, "subscription_ended") in TRACKED, True)
 
 # --- 5. metadata missing/None must not crash (guard) -> 200 ---
 c = make_client(None)
@@ -274,6 +277,7 @@ me = FakeUser(uid=3, tier="free")
 r = success_client(me, paid(3, "sub_7")).get("/dashboard/billing/success?session_id=cs_1", follow_redirects=False)
 check("success own session -> pro", me.tier, "pro")
 check("success own session -> 303", r.status_code, 303)
+check("success logged checkout_completed", (3, "checkout_completed") in TRACKED, True)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

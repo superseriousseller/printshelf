@@ -75,6 +75,24 @@ def decode_token(token: str) -> Optional[int]:
         return None
 
 
+# --- Activity: last_seen_at (throttled, best-effort) ---
+
+_SEEN_EVERY = 600  # seconds; at most one write per user per 10 minutes
+
+
+def touch_last_seen(db: Session, user: Optional["User"]) -> None:
+    if user is None:
+        return
+    try:
+        now = datetime.utcnow()
+        seen = getattr(user, "last_seen_at", None)
+        if seen is None or (now - seen).total_seconds() > _SEEN_EVERY:
+            user.last_seen_at = now
+            db.commit()
+    except Exception:
+        db.rollback()
+
+
 # --- Bearer resolution: JWT first, then API key ---
 
 def _user_from_credentials(
@@ -104,6 +122,7 @@ async def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     user = _user_from_credentials(credentials, db)
+    touch_last_seen(db, user)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -134,7 +153,9 @@ def get_current_user_web_optional(
     user_id = decode_token(token)
     if user_id is None:
         return None
-    return db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.id == user_id).first()
+    touch_last_seen(db, user)
+    return user
 
 
 # --- User creation / login ---

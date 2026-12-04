@@ -265,7 +265,7 @@ def _price_from_og(soup: BeautifulSoup) -> Optional[float]:
     return None
 
 
-def extract(url: str) -> dict:
+def _extract(url: str) -> dict:
     """Fetch and parse a filament product URL.
 
     Returns a dict with keys: store, brand, material, color_name, price,
@@ -354,3 +354,18 @@ def _partial_from_title(store: str, title: str, url: str) -> dict:
         "title": title,
         "partial": True,
     }
+
+
+def extract(url: str) -> dict:
+    """Public entry: same as _extract, but failed imports are logged as
+    `import_failed` events (by host) so broken importers show up in metrics."""
+    try:
+        return _extract(url)
+    except ImportError_ as e:
+        try:
+            from urllib.parse import urlparse
+            from events import track
+            track(None, "import_failed", kind="filament", host=(urlparse(url).hostname or "")[:80], reason=str(e)[:120])
+        except Exception:
+            pass
+        raise

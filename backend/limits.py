@@ -30,6 +30,8 @@ def _raise_upgrade_required(resource: str, limit: int, current: int, user: User)
         "cap_hit user_id=%s resource=%s limit=%s current=%s",
         user.id, resource, limit, current,
     )
+    from events import track
+    track(user.id, "cap_hit", resource=resource, limit=limit, current=current)
     raise HTTPException(
         status_code=402,
         detail={

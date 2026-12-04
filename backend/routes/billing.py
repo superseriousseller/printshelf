@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from auth import filament_preview_enabled, get_current_user_web_optional, instruments_index_enabled
+from events import track
 from models import User, get_db
 
 router = APIRouter(tags=["billing"])
@@ -122,6 +123,7 @@ def upgrade_page(
         return RedirectResponse("/login?next=/dashboard/upgrade", status_code=303)
     if (current_user.tier or "free") == "pro":
         return RedirectResponse("/dashboard/account#billing", status_code=303)
+    track(current_user.id, "upgrade_viewed", cap_hit=(cap_hit == "1"))
     return templates.TemplateResponse(request, "dashboard/upgrade.html", {
         "current_user": current_user,
         "user": current_user,
@@ -167,6 +169,7 @@ def create_checkout(
         subscription_data={"metadata": {"user_id": str(current_user.id), "app": _APP_TAG}},
         **customer_kwargs,
     )
+    track(current_user.id, "checkout_started", plan=plan)
     return RedirectResponse(session.url, status_code=303)
 
 
@@ -219,6 +222,7 @@ def billing_success(
                     problem = True
             if not problem:
                 _log.info("billing_success upgraded user_id=%s session=%s", current_user.id, session_id)
+                track(current_user.id, "checkout_completed", via="success_page", subscription=cs.get("subscription"))
                 return RedirectResponse("/dashboard/account#billing", status_code=303)
     else:
         _log.warning("billing_success unexpected state status=%s payment_status=%s", cs.get("status"), cs.get("payment_status"))
@@ -292,6 +296,11 @@ async def stripe_webhook(
         _handle_subscription_change(obj, db)
     elif etype == "invoice.payment_failed":
         _log.warning("stripe payment_failed customer=%s subscription=%s", obj.get("customer"), obj.get("subscription"))
+        sub_id = obj.get("subscription") or ((obj.get("parent") or {}).get("subscription_details") or {}).get("subscription")
+        if sub_id:
+            u = db.query(User).filter(User.stripe_subscription_id == sub_id).first()
+            if u is not None:
+                track(u.id, "payment_failed", subscription=sub_id, attempt=obj.get("attempt_count"))
 
     return {"ok": True}
 
@@ -323,6 +332,7 @@ def _handle_checkout_completed(session, db: Session) -> None:
         _log.exception("checkout commit failed user_id=%s (rolled back)", user_id)
         return
     _log.info("upgraded user_id=%s to pro via checkout", user_id)
+    track(user_id, "checkout_completed", via="webhook", subscription=session.get("subscription"))
 
 
 def _handle_subscription_change(subscription, db: Session) -> None:
@@ -363,6 +373,9 @@ def _handle_subscription_change(subscription, db: Session) -> None:
         user.tier = "pro"
         user.stripe_subscription_id = sub_id or user.stripe_subscription_id
     elif status in ("canceled", "unpaid", "incomplete_expired"):
+        if user.tier == "pro":
+            reason = ((live or subscription).get("cancellation_details") or {}).get("reason")
+            track(user.id, "subscription_ended", status=status, reason=reason, subscription=sub_id)
         user.tier = "free"
     try:
         db.commit()

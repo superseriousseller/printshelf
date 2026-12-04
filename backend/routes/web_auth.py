@@ -29,6 +29,7 @@ from auth import (
     instruments_index_enabled,
 )
 import attribution
+from events import track
 from email_service import send_password_reset, send_verification_email, send_welcome
 from models import Collection, EmailVerificationToken, Filament, PasswordResetToken, Print, Printer, User, generate_api_key, get_db, slugify
 import rate_limiter
@@ -192,6 +193,7 @@ def signup_submit(
     # Welcome email fires on successful verification (verify_email), not here —
     # halves signup-time sends and keeps the first email in someone's inbox the
     # one that actually needs a click.
+    track(new_user.id, "signed_up", method="password", utm_source=new_user.utm_source, referrer=(new_user.signup_referrer or "")[:120])
     _send_verification(db, new_user)
     response = RedirectResponse("/dashboard", status_code=303)
     _set_session_cookie(response, new_user.id)
@@ -342,6 +344,7 @@ def _find_or_create_google_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+    track(user.id, "signed_up", method="google", utm_source=user.utm_source, referrer=(user.signup_referrer or "")[:120])
     try:
         send_welcome(user.email, user.username)
     except Exception:

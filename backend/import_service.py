@@ -419,7 +419,7 @@ def _extract_makerworld_api(url: str, use_proxy: bool) -> Optional[dict]:
     }
 
 
-def extract(url: str) -> dict:
+def _extract(url: str) -> dict:
     """Fetch and parse a model URL.
 
     Returns a dict with keys: platform, title, designer, thumbnail_url, source_url.
@@ -545,3 +545,18 @@ def extract(url: str) -> dict:
         "source_url": effective_url,
         "partial": False,
     }
+
+
+def extract(url: str) -> dict:
+    """Public entry: same as _extract, but failed imports are logged as
+    `import_failed` events (by host) so broken importers show up in metrics."""
+    try:
+        return _extract(url)
+    except ImportError_ as e:
+        try:
+            from urllib.parse import urlparse
+            from events import track
+            track(None, "import_failed", kind="model", host=(urlparse(url).hostname or "")[:80], reason=str(e)[:120])
+        except Exception:
+            pass
+        raise

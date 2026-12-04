@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import attribution
 import rate_limiter
+from events import track
 from models import User, get_db, init_db
 from auth import (
     create_user, authenticate_user, create_access_token,
@@ -242,6 +243,7 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         username=body.username,
         display_name=body.display_name,
     )
+    track(user.id, "signed_up", method="api")
     token = create_access_token(user.id)
     return AuthResponse(token=token, user=user.to_dict(include_private=True))
 

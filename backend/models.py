@@ -210,6 +210,9 @@ class User(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     last_login = Column(DateTime, nullable=True)
+    # Updated (throttled) on any authenticated request — real activity, unlike
+    # last_login which only moves on a password/Google sign-in (2026-12-03).
+    last_seen_at = Column(DateTime, nullable=True, index=True)
 
     # Relationships
     printers = relationship("Printer", back_populates="user", cascade="all, delete-orphan")
@@ -675,6 +678,18 @@ class AffiliateClick(Base):
     # 2026-12-03: bot-filtered rows carry the page's print and the browser UA
     print_id = Column(Integer, nullable=True, index=True)  # not FK — print may be deleted
     user_agent = Column(String(300), nullable=True)
+
+
+# ============== User events (product analytics, 2026-12-03) ==============
+
+class UserEvent(Base):
+    __tablename__ = "user_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    event = Column(String(40), nullable=False, index=True)
+    props = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 
 
 # ============== Filament Prices (instruments pricing, Slice 3) ==============

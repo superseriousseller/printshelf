@@ -18,7 +18,7 @@ from affiliate import apply_affiliate, filament_buy_url
 from auth import filament_preview_enabled, get_current_user_web_optional, instruments_index_enabled
 from email_service import send_follow_notification
 from import_service import platform_display_name, resolve_link_image
-from click_log import record_click
+from click_log import is_bot, record_click
 from models import Collection, CollectionPrint, Filament, Follow, Like, Print, PrintLink, Printer, User, get_db, PRINT_CATEGORY_LABELS
 from sqlalchemy import func
 
@@ -143,8 +143,8 @@ def public_profile(
     if user.username != username:
         return RedirectResponse(url=f"/@{user.username}", status_code=301)
 
-    # Count the visit — skip if the owner is viewing their own shelf
-    if current_user is None or current_user.id != user.id:
+    # Count the visit — skip the owner and crawlers (bots inflated these counts)
+    if (current_user is None or current_user.id != user.id) and not is_bot(request.headers.get("user-agent", "")):
         db.query(User).filter(User.id == user.id).update(
             {"profile_views": User.profile_views + 1}
         )
@@ -301,7 +301,7 @@ def public_print_detail(
 
     # Count the view — skip if the owner is viewing their own print.
     is_owner = current_user is not None and current_user.id == user.id
-    if not is_owner:
+    if not is_owner and not is_bot(request.headers.get("user-agent", "")):
         db.query(Print).filter(Print.id == p.id).update(
             {"view_count": Print.view_count + 1}
         )
