@@ -35,6 +35,7 @@ Shopify Collabs programs (rewrites product URL to a /discount/<code>?redirect=<p
                                     (which credits the affiliate) then redirects to the product.
 """
 import os
+import re
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlparse, urlunparse
 
 from filament_import_service import detect_store
@@ -44,6 +45,8 @@ from filament_import_service import detect_store
 _ALLOWED_LINK_DOMAINS: frozenset[str] = frozenset({
     "www.amazon.com", "amazon.com", "amzn.to", "a.co",
     "us.biqu.equipment", "biqu.equipment",
+    "us.elegoo.com", "elegoo.com", "www.elegoo.com",
+    "mintion.net", "www.mintion.net",
     "us.store.bambulab.com", "eu.store.bambulab.com", "store.bambulab.com",
     "us.polymaker.com", "polymaker.com", "shop.polymaker.com",
     "store.anycubic.com",
@@ -81,6 +84,11 @@ _AWIN_MERCHANT = {
     "creality": "CREALITY_AWIN_MERCHANT_ID",
     "matterhackers": "MATTERHACKERS_AWIN_MERCHANT_ID",
     "esun": "ESUN_AWIN_MERCHANT_ID",
+    # 2026-12-03: joined Awin programmes that were never wired (BIQU is the one
+    # that has actually paid: 39 sales / $340 in a year).
+    "elegoo": "ELEGOO_AWIN_MERCHANT_ID",
+    "biqu": "BIQU_AWIN_MERCHANT_ID",
+    "mintion": "MINTION_AWIN_MERCHANT_ID",
 }
 
 # Shopify Collabs merchants: store → (env_var holding the discount/attribution code,
@@ -211,11 +219,26 @@ _BRAND_SEARCH: list[tuple[str, str]] = [
     ("flashforge",    "https://www.flashforge.com/search?q={q}"),
     ("esun",          "https://esun3dstore.com/search?q={q}"),
     ("west3d",        "https://west3d.com/search?q={q}"),
+    ("elegoo",        "https://us.elegoo.com/search?q={q}"),
+    ("biqu",          "https://biqu.equipment/search?q={q}"),
 ]
 
 
 def _search_query(*parts: str) -> str:
-    return quote_plus(" ".join(p.strip() for p in parts if p and p.strip()))
+    """Build a store-search query from catalog fields. Cleans what catalog names
+    drag in (2026-12-03 audit): SKU codes like '(30403)', '·' separators and
+    repeated words ('PLA Matte Matte', 'PETG PETG Basic') that hurt search hits."""
+    text = " ".join(p.strip() for p in parts if p and p.strip())
+    text = re.sub(r"\(\s*[A-Za-z]?\d{3,}\s*\)", " ", text)
+    text = text.replace("·", " ").replace("|", " ")
+    words, seen = [], set()
+    for w in text.split():
+        k = w.lower().strip(",.-")
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        words.append(w.strip(",-"))
+    return quote_plus(" ".join(words))
 
 
 def _bambu_to_amazon(brand: str) -> bool:
@@ -246,7 +269,13 @@ def store_search_url(brand: str, material: str = "", color: str = "", finish: st
     if not _bambu_to_amazon(brand):
         for needle, tmpl in _BRAND_SEARCH:
             if needle in key:
-                return apply_affiliate(tmpl.format(q=_search_query(material, finish, color)))
+                bare = tmpl.format(q=_search_query(material, finish, color))
+                tagged = apply_affiliate(bare)
+                if tagged != bare:
+                    return tagged
+                # Store's affiliate ref isn't configured: an untagged store link
+                # earns nothing, so use the tagged Amazon search below instead.
+                break
     # Catch-all (incl. Bambu fallback): no monetized store → Amazon search.
     return apply_affiliate("https://www.amazon.com/s?k=" + _search_query(brand, material, finish, color))
 

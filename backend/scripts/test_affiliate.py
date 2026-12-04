@@ -216,5 +216,25 @@ _awin = aff.apply_affiliate("https://store.creality.com/products/k2")
 check("Awin-wrapped link is logged under its real store", aff.detect_store(_awin), "creality")
 check("apply_affiliate does not double-wrap an Awin link", aff.apply_affiliate(_awin), _awin)
 
+# ---- 2026-12-03 batch 3: ELEGOO/BIQU/Mintion on Awin; untagged store -> Amazon ----
+aff = _reload_affiliate({"AMAZON_AFFILIATE_TAG": "printshelf-20", "AWIN_AFFILIATE_ID": "2576687",
+                         "ELEGOO_AWIN_MERCHANT_ID": "61127", "BIQU_AWIN_MERCHANT_ID": "95665"})
+_e = aff.filament_buy_url(brand="Elegoo", material="PLA", color="Black")
+check("ELEGOO filament -> Awin-wrapped ELEGOO store search", (_e.startswith("https://www.awin1.com/") and "awinmid=61127" in _e and "us.elegoo.com" in _e), True)
+check("ELEGOO Awin click logged as elegoo", aff.detect_store(_e), "elegoo")
+_b = aff.apply_affiliate("https://biqu.equipment/products/x")
+check("BIQU product link -> Awin 95665", "awinmid=95665" in _b, True)
+aff = _reload_affiliate({"AMAZON_AFFILIATE_TAG": "printshelf-20"})  # no Awin ids configured
+check(
+    "store with no ref configured falls back to tagged Amazon search",
+    aff.filament_buy_url(brand="Elegoo", material="PLA", color="Black"),
+    "https://www.amazon.com/s?k=Elegoo+PLA+Black&tag=printshelf-20",
+)
+
+check("search query drops repeated words and SKU codes",
+      aff._search_query("Bambu Lab", "PETG", "PETG Basic Dark Beige (30403)"),
+      "Bambu+Lab+PETG+Basic+Dark+Beige")
+check("search query drops 'Matte Matte'", aff._search_query("Elegoo", "PLA Matte", "Matte Black"), "Elegoo+PLA+Matte+Black")
+
 print(f"\n{'=' * 40}\n  {passed}/{passed + failed} passed\n{'=' * 40}")
 sys.exit(1 if failed else 0)

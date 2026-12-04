@@ -98,6 +98,10 @@ def detect_store(url: str) -> str:
         return "west3d"
     if "biqu.equipment" in host:
         return "biqu"
+    if "elegoo.com" in host:
+        return "elegoo"
+    if "mintion.net" in host:
+        return "mintion"
     return "manual"
 
 
