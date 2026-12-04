@@ -7,7 +7,9 @@
     <meta property="og:type" content="article">
     <meta property="og:title" content="{{ print_.title }}">
     {% set img = print_.photo_url or print_.thumbnail_url %}
-    {% if img %}<meta property="og:image" content="{{ img }}">{% endif %}
+    <meta property="og:description" content="{% if print_.designer %}Designed by {{ print_.designer }}. {% endif %}Printed by @{{ user.username }} on PrintShelf{% if print_.notes %} — {{ print_.notes[:140] }}{% endif %}">
+    <meta property="og:site_name" content="PrintShelf">
+    <meta property="og:image" content="{{ img or (app_url ~ '/static/img/og-default.png') }}">
     <meta property="og:url" content="{{ app_url }}/@{{ user.username }}/prints/{{ print_.url_id }}">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="canonical" href="{{ app_url }}/@{{ user.username }}/prints/{{ print_.url_id }}">
@@ -314,13 +316,15 @@
     stars.forEach(star => {
         star.addEventListener('mouseenter', () => paint(Number(star.dataset.val)));
     });
-    // Resting state is blank (not the saved value) — saved value lives in the badge.
-    form.querySelector('.rate-stars').addEventListener('mouseleave', () => paint(0));
+    // Resting state shows the saved rating (phones have no hover, so blank stars
+    // read as "not rated" next to the N★ badge — 2026-12-03 audit).
+    form.querySelector('.rate-stars').addEventListener('mouseleave', () => paint(current()));
+    paint(current());
 
     async function submit(value) {
         const prev = current();
         reflect(value);     // optimistic
-        paint(0);
+        paint(current());
         try {
             const res = await fetch(form.action, {
                 method: 'POST',

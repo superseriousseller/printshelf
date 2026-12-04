@@ -7,7 +7,8 @@
     <meta property="og:type" content="profile">
     <meta property="og:title" content="{{ user.display_name or user.username }} on PrintShelf">
     <meta property="og:description" content="{{ stats.total }} prints · {{ stats.success_pct }}% success rate{% if stats.favorite_material %} · {{ stats.favorite_material }} favorite{% endif %}">
-    {% if first_photo %}<meta property="og:image" content="{{ first_photo }}">{% endif %}
+    <meta property="og:image" content="{{ first_photo or (app_url ~ '/static/img/og-default.png') }}">
+    <meta property="og:site_name" content="PrintShelf">
     <meta property="og:url" content="{{ app_url }}/@{{ user.username }}">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="canonical" href="{{ app_url }}/@{{ user.username }}">

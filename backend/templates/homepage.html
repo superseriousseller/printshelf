@@ -7,6 +7,11 @@
     <meta property="og:title" content="PrintShelf — a shelf for every print you make">
     <meta property="og:description" content="Track every 3D print, your filament library, your queue. Share a public wall. Free to start.">
     <meta property="og:url" content="https://printshelf.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PrintShelf">
+    <meta property="og:image" content="https://printshelf.app/static/img/og-default.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
 {% endblock %}
 
@@ -30,7 +35,7 @@
                 <a href="/@PluggedIn3d" class="btn-secondary btn-lg">See an example shelf →</a>
             {% endif %}
         </div>
-        <p class="hero-fineprint">Free tier: 50 prints · 10 filaments. <a href="/dashboard/upgrade">Pro $4.99/mo</a> for unlimited.</p>
+        <p class="hero-fineprint">Free tier: 50 prints · 10 filaments · 10 collections. <a href="{% if current_user %}/dashboard/upgrade{% else %}/signup{% endif %}">Pro $4.99/mo</a> for unlimited.</p>
     </div>
 
     {% if featured %}
@@ -106,7 +111,7 @@
         </li>
         <li>
             <h4>Pro tier</h4>
-            <p>Unlimited prints and filaments. $4.99/mo or $39/yr. <a href="/dashboard/upgrade">Upgrade →</a></p>
+            <p>Unlimited prints, filaments and collections. $4.99/mo or $39/yr. {% if current_user %}<a href="/dashboard/upgrade">Upgrade →</a>{% else %}<a href="/signup">Start free →</a>{% endif %}</p>
         </li>
         <li>
             <h4>API access</h4>

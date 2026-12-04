@@ -444,7 +444,7 @@ def run(base: str) -> int:
         # /dashboard
         r = client.get(f"{base}/dashboard")
         qa.check("GET /dashboard with cookie (200)", r.status_code == 200, f"got {r.status_code}")
-        qa.check("dashboard greets user", "Welcome back, Web QA" in r.text, "")
+        qa.check("dashboard greets new user (not \"Welcome back\")", "Welcome, Web QA" in r.text and "Welcome back" not in r.text, "")
 
         # /dashboard/printers, /filaments, /prints
         for path in ("/dashboard/printers", "/dashboard/filaments", "/dashboard/prints", "/dashboard/prints?queued=true"):

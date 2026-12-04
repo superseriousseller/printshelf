@@ -817,7 +817,7 @@ a.like-btn.like-static:hover { border-color: #e0567a; color: #e0567a; cursor: po
 .fp-cmp-label { position: absolute; bottom: 10px; max-width: 44%; padding: 4px 10px; background: rgba(15,17,21,0.72); color: var(--text); font-size: 0.78rem; font-weight: 600; border-radius: var(--radius); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-cmp-a { left: 10px; }
 .fp-cmp-b { right: 10px; }
-@media (max-width: 1000px) { .fp-studio { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 1000px) { .fp-studio { grid-template-columns: minmax(0,1fr); } .fp-stage { min-height: 0; width: 100%; } }
 .preview-public { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
 .preview-public-header { margin: 0 0 20px; }
 .preview-public-header h1 { margin: 0 0 8px; font-size: 1.8rem; }

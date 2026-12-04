@@ -666,4 +666,7 @@ def dashboard(
         "sidebar_collections": collections_count,
         "sidebar_printers": printers,
         "resend_notice": resend_notice,
+        # First day + nothing logged yet = new, so don't say "Welcome back".
+        "is_new_user": (not stats["has_any_print"]) and user.created_at is not None
+                       and (datetime.utcnow() - user.created_at).days < 1,
     })

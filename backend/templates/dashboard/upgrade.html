@@ -9,8 +9,8 @@
 
 <div class="upgrade-wrap">
     <p class="upgrade-pitch">
-        {% if cap_hit %}You've hit the free-tier limit. Go Pro for unlimited prints and filaments.
-        {% else %}Go Pro for unlimited prints and filaments.{% endif %}
+        {% if cap_hit %}You've hit the free-tier limit. Go Pro for unlimited prints, filaments and collections.
+        {% else %}Go Pro for unlimited prints, filaments and collections.{% endif %}
     </p>
 
     <div class="upgrade-plans">
@@ -37,10 +37,10 @@
     <ul class="upgrade-features">
         <li>✓ Unlimited prints</li>
         <li>✓ Unlimited filaments</li>
-        <li>✓ Everything else — no other limits</li>
+        <li>✓ Unlimited collections</li>
         <li>✓ Cancel any time</li>
     </ul>
 
-    <p class="upgrade-free-note">Free tier: {{ free_print_limit or 50 }} prints · 10 filaments · always available.</p>
+    <p class="upgrade-free-note">Free tier: {{ free_print_limit or 50 }} prints · 10 filaments · 10 collections · always free.</p>
 </div>
 {% endblock %}

@@ -134,6 +134,26 @@ async def _staging_noindex(request, call_next):
     return response
 
 
+# Branded 404 for browsers (was raw JSON {"detail":"Not Found"}); API paths and
+# non-HTML clients keep the JSON body (2026-12-03 audit).
+from starlette.exceptions import HTTPException as _StarletteHTTPException
+from fastapi.exception_handlers import http_exception_handler as _default_http_handler
+from fastapi.templating import Jinja2Templates as _J2
+
+_404_templates = _J2(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates"))
+
+
+@app.exception_handler(_StarletteHTTPException)
+async def _branded_404(request, exc):
+    wants_html = "text/html" in (request.headers.get("accept") or "")
+    if exc.status_code == 404 and wants_html and not request.url.path.startswith("/api/"):
+        from auth import filament_preview_enabled as _fpe, instruments_index_enabled as _iie
+        _404_templates.env.globals.setdefault("filament_preview_enabled", _fpe)
+        _404_templates.env.globals.setdefault("instruments_index_enabled", _iie)
+        return _404_templates.TemplateResponse(request, "404.html", {"current_user": None}, status_code=404)
+    return await _default_http_handler(request, exc)
+
+
 app.include_router(printers_routes.router)
 app.include_router(filaments_routes.router)
 app.include_router(prints_routes.router)
