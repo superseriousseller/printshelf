@@ -18,6 +18,7 @@ from affiliate import apply_affiliate, filament_buy_url
 from auth import filament_preview_enabled, get_current_user_web_optional, instruments_index_enabled
 from email_service import send_follow_notification
 from import_service import platform_display_name, resolve_link_image
+from click_log import record_click
 from models import Collection, CollectionPrint, Filament, Follow, Like, Print, PrintLink, Printer, User, get_db, PRINT_CATEGORY_LABELS
 from sqlalchemy import func
 
@@ -464,6 +465,7 @@ def _detail_print_or_none(db: Session, username: str, print_ref: str) -> Optiona
 
 @router.get("/@{username}/prints/{print_ref}/buy")
 def print_detail_buy(
+    request: Request,
     username: str,
     print_ref: str,
     fid: int,
@@ -488,17 +490,15 @@ def print_detail_buy(
     )
     if not target:
         return fallback
-    store = detect_store(target)
-    db.add(AffiliateClick(
-        user_id=(current_user.id if current_user else None),
-        filament_id=f.id, store=store or None, surface="print_detail_filament",
-    ))
-    db.commit()
+    record_click(db, request, user_id=(current_user.id if current_user else None),
+                 store=detect_store(target), surface="print_detail_filament",
+                 filament_id=f.id, print_id=p.id)
     return RedirectResponse(target, status_code=302)
 
 
 @router.get("/@{username}/prints/{print_ref}/goto")
 def print_detail_link_goto(
+    request: Request,
     username: str,
     print_ref: str,
     lid: int,
@@ -518,12 +518,8 @@ def print_detail_link_goto(
     if lk is None:
         return fallback
     target = apply_affiliate(lk.url)
-    store = detect_store(target)
-    db.add(AffiliateClick(
-        user_id=(current_user.id if current_user else None),
-        filament_id=None, store=store or None, surface="print_detail_link",
-    ))
-    db.commit()
+    record_click(db, request, user_id=(current_user.id if current_user else None),
+                 store=detect_store(target), surface="print_detail_link", print_id=p.id)
     return RedirectResponse(target, status_code=302)
 
 

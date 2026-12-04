@@ -672,6 +672,9 @@ class AffiliateClick(Base):
     store = Column(String(50), nullable=True, index=True)  # amazon, bambu, polymaker, etc.
     surface = Column(String(40), nullable=True, index=True)  # which page/CTA drove the click
     clicked_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    # 2026-12-03: bot-filtered rows carry the page's print and the browser UA
+    print_id = Column(Integer, nullable=True, index=True)  # not FK — print may be deleted
+    user_agent = Column(String(300), nullable=True)
 
 
 # ============== Filament Prices (instruments pricing, Slice 3) ==============

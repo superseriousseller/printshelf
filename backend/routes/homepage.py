@@ -21,6 +21,7 @@ from auth import filament_preview_enabled, instruments_index_enabled, get_curren
 from instruments_pricing import compute_costs, staleness_state
 from sqlalchemy import func, nullslast, or_
 
+from click_log import record_click
 from models import AffiliateClick, Filament, FilamentPrice, InstrumentsNotifySignup, Like, Print, Printer, RegistryEntry, User, get_db, print_url_id, PRINT_CATEGORIES
 
 router = APIRouter(tags=["homepage"])
@@ -355,6 +356,7 @@ def public_preview(
 
 @router.get("/preview/buy")
 def public_preview_buy(
+    request: Request,
     brand: str = "",
     material: str = "",
     color: str = "",
@@ -368,8 +370,8 @@ def public_preview_buy(
         return RedirectResponse("/preview", status_code=303)
     from filament_import_service import detect_store
     store = detect_store(target)
-    db.add(AffiliateClick(user_id=(current_user.id if current_user else None), filament_id=None, store=store or None, surface="preview_public_buy"))
-    db.commit()
+    record_click(db, request, user_id=(current_user.id if current_user else None),
+                 store=store, surface="preview_public_buy")
     return RedirectResponse(target, status_code=302)
 
 
@@ -608,6 +610,33 @@ def share_capture(
     return templates.TemplateResponse(
         request, "share_result.html",
         {**base_ctx, "print_": pr, "deduped": deduped, "username": current_user.username})
+
+
+def _is_staging() -> bool:
+    url = os.environ.get("APP_URL", "https://printshelf.app")
+    return "staging" in url or "railway.app" in url
+
+
+@router.get("/robots.txt")
+def robots_txt():
+    """Keep crawlers off the Buy/goto redirects (each hit was logged as an
+    affiliate click) and keep staging out of search entirely (2026-12-03 audit)."""
+    from fastapi.responses import PlainTextResponse
+    if _is_staging():
+        return PlainTextResponse("User-agent: *\nDisallow: /\n")
+    app_url = os.environ.get("APP_URL", "https://printshelf.app").rstrip("/")
+    body = (
+        "User-agent: *\n"
+        "Disallow: /*/buy\n"
+        "Disallow: /*/goto\n"
+        "Disallow: /preview/buy\n"
+        "Disallow: /dashboard\n"
+        "Disallow: /api/\n"
+        "Disallow: /share\n"
+        "Disallow: /account\n"
+        f"\nSitemap: {app_url}/sitemap.xml\n"
+    )
+    return PlainTextResponse(body)
 
 
 @router.get("/sitemap.xml")

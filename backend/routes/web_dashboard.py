@@ -46,6 +46,7 @@ from filament_import_service import extract as extract_filament_url
 from affiliate import apply_affiliate, build_preview_catalog, filament_buy_url, is_allowed_link_domain, store_search_url
 from models import ImportCache
 from routes.billing import cancel_user_subscription
+from click_log import record_click
 from net_guard import safe_get
 from storage import MAX_UPLOAD_BYTES, UploadError, delete_image, upload_image
 
@@ -680,6 +681,7 @@ def mark_filament_owned(
 
 @router.get("/filaments/{filament_id}/buy")
 def buy_filament(
+    request: Request,
     filament_id: int,
     user: Optional[User] = Depends(get_current_user_web_optional),
     db: Session = Depends(get_db),
@@ -705,8 +707,7 @@ def buy_filament(
         return RedirectResponse("/dashboard/filaments", status_code=303)
     from filament_import_service import detect_store
     store = detect_store(target)
-    db.add(AffiliateClick(user_id=user.id, filament_id=f.id, store=store or None, surface="dashboard_filament_buy"))
-    db.commit()
+    record_click(db, request, user_id=user.id, store=store, surface="dashboard_filament_buy", filament_id=f.id)
     _log.info("filament buy click filament_id=%s user=%s store=%s target=%s", f.id, user.id, store, target)
     return RedirectResponse(target, status_code=302)
 
@@ -1888,6 +1889,7 @@ def filament_preview(
 
 @router.get("/filaments/buy-search")
 def buy_filament_search(
+    request: Request,
     brand: str = "",
     material: str = "",
     color: str = "",
@@ -1903,8 +1905,7 @@ def buy_filament_search(
         return RedirectResponse("/dashboard/filaments", status_code=303)
     from filament_import_service import detect_store
     store = detect_store(target)
-    db.add(AffiliateClick(user_id=user.id, filament_id=None, store=store or None, surface="dashboard_catalog_buy"))
-    db.commit()
+    record_click(db, request, user_id=user.id, store=store, surface="dashboard_catalog_buy")
     _log.info("catalog buy click user=%s brand=%s store=%s", user.id, brand, store)
     return RedirectResponse(target, status_code=302)
 

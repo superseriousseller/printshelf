@@ -124,6 +124,16 @@ async def security_headers_middleware(request, call_next):
     return response
 
 
+@app.middleware("http")
+async def _staging_noindex(request, call_next):
+    """Staging must never be indexed (it served a sitemap with no noindex)."""
+    response = await call_next(request)
+    _u = os.environ.get("APP_URL", "")
+    if "staging" in _u or "railway.app" in _u:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
 app.include_router(printers_routes.router)
 app.include_router(filaments_routes.router)
 app.include_router(prints_routes.router)
