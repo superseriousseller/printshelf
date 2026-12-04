@@ -45,6 +45,7 @@ from import_service import ImportError_, extract as extract_url
 from filament_import_service import extract as extract_filament_url
 from affiliate import apply_affiliate, build_preview_catalog, filament_buy_url, is_allowed_link_domain, store_search_url
 from models import ImportCache
+from routes.billing import cancel_user_subscription
 from storage import MAX_UPLOAD_BYTES, UploadError, delete_image, upload_image
 
 _log = logging.getLogger(__name__)
@@ -2048,13 +2049,21 @@ def delete_account(
             status_code=422,
         )
 
-    # Delete R2 photos (best-effort)
+    # Stop billing first: deleting the account must not leave a live subscription.
+    cancel_user_subscription(user)
+
+    # Delete R2 photos (best-effort). Storage keys are content-addressed and a
+    # photo_url is free text, so only delete an image nobody else references.
+    def _shared(url: str) -> bool:
+        return (
+            db.query(Print.id).filter(Print.user_id != user.id, Print.photo_url == url).first() is not None
+            or db.query(User.id).filter(User.id != user.id, User.avatar_url == url).first() is not None
+        )
+
     prints = db.query(Print).filter(Print.user_id == user.id).all()
-    for p in prints:
-        if p.photo_url:
-            delete_image(p.photo_url)
-    if user.avatar_url:
-        delete_image(user.avatar_url)
+    for url in {p.photo_url for p in prints if p.photo_url} | ({user.avatar_url} if user.avatar_url else set()):
+        if not _shared(url):
+            delete_image(url)
 
     # Delete all user data
     db.query(Print).filter(Print.user_id == user.id).delete()
