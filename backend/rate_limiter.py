@@ -10,10 +10,16 @@ _lock = Lock()
 
 
 def client_ip(request: Request) -> str:
-    """Real client IP — reads X-Forwarded-For first (Railway proxy)."""
+    """Real client IP behind Railway's proxy.
+
+    Uses the LAST X-Forwarded-For entry: that's the one Railway's edge appends.
+    Earlier entries come from the client and can be spoofed to dodge limits
+    (2026-12-03 audit)."""
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     return request.client.host if request.client else "unknown"
 
 

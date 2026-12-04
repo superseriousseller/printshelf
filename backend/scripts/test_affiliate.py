@@ -199,5 +199,22 @@ check(
     "https://us.store.bambulab.com/products/pla-basic?ref=bambu-ref",
 )
 
+# ---- 2026-12-03 audit: open redirect + Awin store labeling ----
+aff = _reload_affiliate({"AMAZON_AFFILIATE_TAG": "printshelf-20", "AWIN_AFFILIATE_ID": "2576687",
+                         "CREALITY_AWIN_MERCHANT_ID": "97013"})
+check(
+    "source_url on an unknown domain is NOT used (no open redirect) -> store search",
+    aff.filament_buy_url(brand="Overture", material="PLA", source_url="https://evil.example/x"),
+    "https://www.amazon.com/s?k=Overture+PLA&tag=printshelf-20",
+)
+check(
+    "javascript: source_url is never a redirect target",
+    aff.filament_buy_url(brand="Overture", material="PLA", source_url="javascript:alert(1)"),
+    "https://www.amazon.com/s?k=Overture+PLA&tag=printshelf-20",
+)
+_awin = aff.apply_affiliate("https://store.creality.com/products/k2")
+check("Awin-wrapped link is logged under its real store", aff.detect_store(_awin), "creality")
+check("apply_affiliate does not double-wrap an Awin link", aff.apply_affiliate(_awin), _awin)
+
 print(f"\n{'=' * 40}\n  {passed}/{passed + failed} passed\n{'=' * 40}")
 sys.exit(1 if failed else 0)

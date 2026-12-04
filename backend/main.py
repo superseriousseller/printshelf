@@ -18,7 +18,7 @@ import os
 import sys
 from typing import Optional
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import attribution
+import rate_limiter
 from models import User, get_db, init_db
 from auth import (
     create_user, authenticate_user, create_access_token,
@@ -201,7 +202,9 @@ class AuthResponse(BaseModel):
 
 # --- Auth endpoints ---
 @app.post("/api/auth/register", response_model=AuthResponse)
-def register(body: RegisterRequest, db: Session = Depends(get_db)) -> AuthResponse:
+def register(body: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> AuthResponse:
+    if not rate_limiter.check(rate_limiter.client_ip(request), "api-register", max_attempts=5, window_secs=300):
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in a few minutes.")
     user = create_user(
         db,
         email=body.email,
@@ -214,7 +217,9 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> AuthRespon
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
+def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -> AuthResponse:
+    if not rate_limiter.check(rate_limiter.client_ip(request), "api-login", max_attempts=10, window_secs=300):
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in a few minutes.")
     user = authenticate_user(db, body.email, body.password)
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid email or password")

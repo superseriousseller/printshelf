@@ -130,6 +130,24 @@ FREE_TIER_COLLECTION_LIMIT = 10
 
 # ============== User ==============
 
+def safe_link(value):
+    """Keep only http(s) URLs or same-site paths; anything else (javascript:,
+    data:, protocol-relative //host) is dropped to None. These fields render as
+    <a href> on public pages (2026-12-03 audit)."""
+    if value is None:
+        return None
+    v = str(value).strip()
+    if not v:
+        return v
+    low = v.lower()
+    if low.startswith(("http://", "https://")):
+        return v
+    if v.startswith("/") and not v.startswith("//"):
+        return v
+    return None
+
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -197,6 +215,10 @@ class User(Base):
     printers = relationship("Printer", back_populates="user", cascade="all, delete-orphan")
     filaments = relationship("Filament", back_populates="user", cascade="all, delete-orphan")
     prints = relationship("Print", back_populates="user", cascade="all, delete-orphan")
+
+    @validates("avatar_url")
+    def _safe_avatar(self, key, value):
+        return safe_link(value)
 
     def to_dict(self, include_private: bool = False) -> dict:
         out = {
@@ -281,6 +303,10 @@ class Filament(Base):
     created_via = Column(String(20), nullable=False, default="unknown", server_default="unknown")
 
     user = relationship("User", back_populates="filaments")
+
+    @validates("source_url")
+    def _safe_source_url(self, key, value):
+        return safe_link(value)
 
     @validates("brand")
     def _canon_brand(self, key, value):
@@ -374,6 +400,10 @@ class Print(Base):
     def url_id(self) -> str:
         """Canonical path segment `{id}-{slug}`, or bare `{id}` if slug empty."""
         return print_url_id(self.id, self.title)
+
+    @validates("source_url", "video_url", "photo_url", "thumbnail_url")
+    def _safe_links(self, key, value):
+        return safe_link(value)
 
     def to_dict(self) -> dict:
         return {

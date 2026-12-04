@@ -46,6 +46,7 @@ from filament_import_service import extract as extract_filament_url
 from affiliate import apply_affiliate, build_preview_catalog, filament_buy_url, is_allowed_link_domain, store_search_url
 from models import ImportCache
 from routes.billing import cancel_user_subscription
+from net_guard import safe_get
 from storage import MAX_UPLOAD_BYTES, UploadError, delete_image, upload_image
 
 _log = logging.getLogger(__name__)
@@ -1586,8 +1587,8 @@ async def save_account_settings(
     # change or expire, causing the avatar to disappear. Re-host on our storage once.
     elif avatar_url and not avatar_url.startswith(("https://cdn.printshelf.app", "/uploads/")):
         try:
-            resp = httpx.get(avatar_url, follow_redirects=True, timeout=10,
-                             headers={"User-Agent": "PrintShelf/1.0"})
+            # SSRF guard on the URL and every redirect hop (same as imports).
+            resp = safe_get(avatar_url, timeout=10, headers={"User-Agent": "PrintShelf/1.0"})
             resp.raise_for_status()
             raw = resp.content
             if 0 < len(raw) <= MAX_UPLOAD_BYTES:

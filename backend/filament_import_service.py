@@ -70,6 +70,12 @@ COLORS = [
 
 def detect_store(url: str) -> str:
     host = (urlparse(url).hostname or "").lower()
+    # Awin wraps the real store URL (cread.php?...&ued=<dest>): report the store,
+    # not "manual" (2026-12-03 audit: every Awin click was logged as manual).
+    if host.endswith("awin1.com"):
+        from urllib.parse import parse_qs
+        dest = (parse_qs(urlparse(url).query).get("ued") or [""])[0]
+        return detect_store(dest) if dest else "manual"
     if "amazon." in host or host.startswith("amzn."):
         return "amazon"
     if "bambulab.com" in host:
@@ -90,6 +96,8 @@ def detect_store(url: str) -> str:
         return "esun"
     if "west3d.com" in host:
         return "west3d"
+    if "biqu.equipment" in host:
+        return "biqu"
     return "manual"
 
 

@@ -42,7 +42,8 @@ from filament_import_service import detect_store
 # Domains from which Print Links are accepted. Only supported affiliate
 # stores — ensures every saved link gets a tag and prevents spam/off-topic links.
 _ALLOWED_LINK_DOMAINS: frozenset[str] = frozenset({
-    "www.amazon.com", "amazon.com", "amzn.to",
+    "www.amazon.com", "amazon.com", "amzn.to", "a.co",
+    "us.biqu.equipment", "biqu.equipment",
     "us.store.bambulab.com", "eu.store.bambulab.com", "store.bambulab.com",
     "us.polymaker.com", "polymaker.com", "shop.polymaker.com",
     "store.anycubic.com",
@@ -152,6 +153,8 @@ def apply_affiliate(url: str) -> str:
     """
     if not url or not url.startswith(("http://", "https://")):
         return url
+    if (urlparse(url).hostname or "").lower().endswith("awin1.com"):
+        return url  # already an Awin link; detect_store unwraps it, don't wrap twice
     store = detect_store(url)
 
     # Impact network: append irpid + static attribution flags.
@@ -255,7 +258,9 @@ def filament_buy_url(
     otherwise a store-search fallback by brand. None when neither is available."""
     # Bambu product URLs point at bambulab.com and earn $0 while Sovrn is pending;
     # ignore the bare source_url and send the click to a tagged Amazon search.
-    if source_url and not _bambu_to_amazon(brand):
+    # Only send shoppers to a saved product URL on a known store; anything else
+    # (free-text field) would make /buy an open redirect.
+    if source_url and is_allowed_link_domain(source_url) and not _bambu_to_amazon(brand):
         return apply_affiliate(source_url)
     return store_search_url(brand, material, color, finish)
 

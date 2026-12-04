@@ -18,6 +18,8 @@ third-party Fleet API application on the printshelf.app domain:
 
 Neither route touches PrintShelf data, users, auth, or the database.
 """
+import html
+
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse, HTMLResponse
 
@@ -45,9 +47,10 @@ async def tesla_public_key():
 
 @router.get("/tesla/callback", response_class=HTMLResponse, include_in_schema=False)
 async def tesla_callback(request: Request):
-    code = request.query_params.get("code", "")
-    state = request.query_params.get("state", "")
-    error = request.query_params.get("error", "")
+    # Escape everything echoed back: these come straight from the query string.
+    code = html.escape(request.query_params.get("code", ""))
+    state = html.escape(request.query_params.get("state", ""))
+    error = html.escape(request.query_params.get("error", ""))
 
     if error:
         body = f"<h2>Tesla authorization error</h2><p>{error}</p>"
@@ -61,10 +64,10 @@ async def tesla_callback(request: Request):
     else:
         body = "<h2>Tesla callback</h2><p>No authorization code present.</p>"
 
-    html = (
+    page = (
         "<!doctype html><html><head><meta name='viewport' "
         "content='width=device-width,initial-scale=1'>"
         "<title>Tesla auth</title></head>"
         f"<body style='font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px'>{body}</body></html>"
     )
-    return HTMLResponse(content=html)
+    return HTMLResponse(content=page, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
